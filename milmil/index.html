@@ -49,6 +49,7 @@ dt{color:var(--ink);font-weight:700}dd{margin:0}
       <div id="home">
         <div class="row"><label for="name">닉네임</label><input id="name" maxlength="8" placeholder="닉네임" autocomplete="off"></div>
         <div class="row"><label for="bots">봇 수</label><select id="bots"></select></div>
+        <div class="row"><label for="saws">톱니 수</label><select id="saws"></select></div>
         <div class="row"><button class="go" id="btnSolo">봇이랑 하기</button><button class="wide" id="btnHost">방 만들기</button></div>
         <div class="row"><input id="code" maxlength="5" placeholder="방 코드" autocomplete="off"><button id="btnJoin">참가</button></div>
       </div>
@@ -58,13 +59,14 @@ dt{color:var(--ink);font-weight:700}dd{margin:0}
         <h2>참가자 <span id="cnt"></span></h2>
         <ul id="names"></ul>
         <div class="row" id="hostRow"><label for="bots2">봇 수</label><select id="bots2"></select></div>
+        <div class="row" id="hostRow2"><label for="saws2">톱니 수</label><select id="saws2"></select></div>
         <div class="row"><button id="btnLeave">나가기</button><button class="go" id="btnStart">시작</button></div>
       </div>
       <div id="msg"></div>
       <hr>
       <dl>
         <dt>W A S D</dt><dd>이동</dd>
-        <dt>마우스 좌클릭</dt><dd>그 방향으로 밀치기 (쿨타임 2초)</dd>
+        <dt>마우스 좌클릭</dt><dd>그 방향으로 밀치기 (쿨타임 0.5초). 닿는 범위가 미리 보인다.</dd>
         <dt>30초마다</dt><dd>피버. 톱니가 빨라지고 계속 쌓인다.</dd>
       </dl>
     </div>
@@ -73,8 +75,8 @@ dt{color:var(--ink);font-weight:700}dd{margin:0}
 <script>
 'use strict';
 /* ---------- 설정 ---------- */
-const W=1000,H=680,HUD=54,PR=20,MAXP=8,STEP=1/120;
-const CFG={speed:290,shoveCd:2,shoveRange:105,shoveArc:.95,knock:560,knockDecay:6,freeze:3,feverEvery:30,feverMul:1.25,balls:5};
+const W=800,H=544,HUD=54,PR=20,MAXP=8,STEP=1/120;
+const CFG={speed:290,shoveCd:.5,shoveRange:105,shoveArc:.95,knock:560,knockDecay:6,freeze:3,feverEvery:30,feverMul:1.25,balls:10,maxBalls:20};
 const PCOL=['#4cc9ff','#ff8fab','#7dff9b','#ffd24a','#c58bff','#ff9f4a','#5ff2e0','#f1f3ff'];
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const COL={floor:css('--floor'),floor2:css('--floor-2'),edge:css('--edge'),ink:css('--ink'),dim:css('--dim'),gold:css('--gold'),danger:css('--danger')};
@@ -82,14 +84,14 @@ const FONT_D=css('--display'),FONT_B=css('--body');
 const $=id=>document.getElementById(id),clamp=(v,a,b)=>v<a?a:v>b?b:v;
 
 /* ---------- 시뮬레이션 (방장·혼자 하기에서만 돈다) ---------- */
-function newState(ros){
+function newState(ros,nb){
   const n=ros.length,players=ros.map((r,i)=>{
-    const a=i/n*6.283-1.571,R=n>1?150:0;
+    const a=i/n*6.283-1.571,R=n>1?105:0;
     return{i,x:W/2+Math.cos(a)*R,y:H/2+Math.sin(a)*R,kx:0,ky:0,ix:0,iy:0,alive:true,cd:0,sh:0,face:a,bot:!!r.bot,
-      think:0,bx:0,by:0,wa:Math.random()*6.283,sk:.16+Math.random()*.2,shT:1+Math.random()*2};
+      think:0,bx:0,by:0,wa:Math.random()*6.283,sk:.05+Math.random()*.1,shT:1+Math.random()*2};
   });
-  const rs=[18,26,34,22,30],balls=[];
-  for(let k=0;k<CFG.balls;k++){
+  const rs=[27,39,51,33,45],balls=[];
+  for(let k=0;k<nb;k++){
     const r=rs[k%rs.length],side=k%4,u=.15+.7*Math.random();let x,y;
     if(side===0){x=u*W;y=r+4}else if(side===1){x=W-r-4;y=u*H}else if(side===2){x=u*W;y=H-r-4}else{x=r+4;y=u*H}
     const a=Math.PI/4+Math.floor(Math.random()*4)*Math.PI/2+(Math.random()-.5)*.9,sp=150+Math.random()*80;
@@ -115,8 +117,8 @@ function botTick(s,p,dt,mul){
     p.think=p.sk;let fx=0,fy=0;
     for(const b of s.balls){
       const rx=p.x-b.x,ry=p.y-b.y,vx=-b.vx*mul,vy=-b.vy*mul,vv=vx*vx+vy*vy;
-      const t=clamp(vv?-(rx*vx+ry*vy)/vv:0,0,.7);
-      let cx=rx+vx*t,cy=ry+vy*t,d=Math.hypot(cx,cy);const dg=b.r+PR+30;
+      const t=clamp(vv?-(rx*vx+ry*vy)/vv:0,0,1);
+      let cx=rx+vx*t,cy=ry+vy*t,d=Math.hypot(cx,cy);const dg=b.r+PR+45;
       if(d<dg){if(d<1){cx=-vy;cy=vx;d=Math.hypot(cx,cy)||1}const w=(dg-d)/dg*(1.6-t)*3;fx+=cx/d*w;fy+=cy/d*w}
     }
     const m=80;
@@ -207,6 +209,7 @@ let parts=[],shake=0,feverT=-9,sp=[],sb=[],acc=0,netT=0,netEv=[],lastCnt=0;
 let peer=null,conn=null,guests=[],roomCode='',lobbyNames=[];
 function say(t){$('msg').textContent=t||''}
 function myName(){const v=$('name').value.trim();return[...(v||'나')].slice(0,8).join('')}
+function sawCount(){return clamp(+$(mode==='host'?'saws2':'saws').value||CFG.balls,1,CFG.maxBalls)}
 function botCount(){return clamp(+$(mode==='host'?'bots2':'bots').value||0,0,MAXP-1)}
 
 /* ---------- 이벤트 → 연출 ---------- */
@@ -233,7 +236,7 @@ function ui(){
   $('home').hidden=inLobby;$('lobby').hidden=!inLobby;
   if(inLobby){
     $('roomCode').textContent=roomCode;
-    $('hostRow').hidden=mode!=='host';$('btnStart').hidden=mode!=='host';
+    $('hostRow').hidden=$('hostRow2').hidden=mode!=='host';$('btnStart').hidden=mode!=='host';
     const ul=$('names');ul.textContent='';
     for(const n of lobbyNames){const li=document.createElement('li');li.textContent=n;ul.appendChild(li)}
     $('cnt').textContent=lobbyNames.length+'명';
@@ -253,7 +256,7 @@ function startRound(){
   const ros=hostRoster();
   for(const g of guests)g.pi=-1;
   ros.forEach((r,i)=>{if(r.g)r.g.pi=i});
-  state=newState(ros);acc=0;netEv=[];
+  state=newState(ros,sawCount());acc=0;netEv=[];
   const ns=ros.map(r=>r.name);
   for(const g of guests)if(g.c.open)g.c.send({k:'start',names:ns,you:g.pi});
   begin(ns,0);
@@ -290,7 +293,7 @@ async function hostRoom(){
   try{await loadPeer()}catch(e){say('온라인 기능을 불러오지 못했습니다.');return}
   const abc='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';roomCode='';for(let k=0;k<5;k++)roomCode+=abc[Math.floor(Math.random()*abc.length)];
   closeNet();peer=new Peer(PREFIX+roomCode);
-  peer.on('open',()=>{mode='host';phase='lobby';$('bots2').value=$('bots').value;say('친구에게 방 코드를 알려 주세요.');sendLobby()});
+  peer.on('open',()=>{mode='host';phase='lobby';$('bots2').value=$('bots').value;$('saws2').value=$('saws').value;say('친구에게 방 코드를 알려 주세요.');sendLobby()});
   peer.on('error',netErr);
   peer.on('connection',c=>{
     const g={c,name:'손님',pi:-1,in:false};
@@ -371,6 +374,7 @@ cv.addEventListener('pointerdown',e=>{
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('pointerdown',audioOn);addEventListener('keydown',audioOn);
 for(const id of['bots','bots2']){const el=$(id);for(let k=0;k<MAXP;k++){const o=document.createElement('option');o.value=k;o.textContent=k+'명';el.appendChild(o)}el.value=3}
+for(const id of['saws','saws2']){const el=$(id);for(let k=1;k<=CFG.maxBalls;k++){const o=document.createElement('option');o.value=k;o.textContent=k+'개';el.appendChild(o)}el.value=CFG.balls}
 try{$('name').value=localStorage.getItem('mm-name')||''}catch(e){}
 $('name').addEventListener('input',()=>{try{localStorage.setItem('mm-name',$('name').value)}catch(e){}});
 $('btnSolo').addEventListener('click',()=>{closeNet();mode='solo';say('');startRound()});
@@ -392,7 +396,7 @@ function fit(){
 addEventListener('resize',fit);fit();
 function bigText(t,sub,col){
   ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.font='400 92px '+FONT_D;ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillText(t,W/2+4,H/2-16);
+  ctx.font='400 80px '+FONT_D;ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillText(t,W/2+4,H/2-16);
   ctx.fillStyle=col;ctx.fillText(t,W/2,H/2-20);
   if(sub){ctx.font='600 19px '+FONT_B;ctx.fillStyle=COL.ink;ctx.fillText(sub,W/2,H/2+52)}
 }
@@ -408,6 +412,12 @@ function drawSaw(b,k,now,hot){
 }
 function drawPlayer(p,q){
   const col=PCOL[p.i%PCOL.length],mine=p.i===me,x=q.x,y=q.y;
+  if(mine&&p.sh<=0&&!state.over){
+    const a=Math.atan2(mouse.y-y,mouse.x-x),rdy=p.cd<=0&&state.fz<=0;
+    ctx.beginPath();ctx.moveTo(x,y);ctx.arc(x,y,CFG.shoveRange+PR,a-CFG.shoveArc,a+CFG.shoveArc);ctx.closePath();
+    ctx.fillStyle=col;ctx.globalAlpha=rdy?.13:.05;ctx.fill();
+    ctx.strokeStyle=col;ctx.globalAlpha=rdy?.6:.2;ctx.lineWidth=1.5;ctx.setLineDash([6,5]);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;
+  }
   if(p.sh>0){
     ctx.globalAlpha=p.sh/.2*.5;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x,y);
     ctx.arc(x,y,CFG.shoveRange+PR,p.face-CFG.shoveArc,p.face+CFG.shoveArc);ctx.closePath();ctx.fill();ctx.globalAlpha=1;
@@ -448,11 +458,11 @@ function draw(dt){
   ctx.globalAlpha=1;
   /* 위쪽 정보 줄 */
   const alive=s.players.filter(p=>p.alive).length,mul=Math.pow(CFG.feverMul,s.lv),left=Math.ceil(CFG.feverEvery-(s.t%CFG.feverEvery));
-  ctx.textBaseline='middle';ctx.font='400 24px '+FONT_D;
+  ctx.textBaseline='middle';ctx.font='400 20px '+FONT_D;
   ctx.textAlign='left';ctx.fillStyle=COL.ink;ctx.fillText('생존 '+alive+' / '+s.players.length,6,-HUD/2);
   ctx.textAlign='center';ctx.fillStyle=left<=5&&!s.over?COL.gold:COL.dim;
   ctx.fillText(Math.floor(s.t/60)+':'+String(Math.floor(s.t%60)).padStart(2,'0')+'   피버까지 '+left,W/2,-HUD/2);
-  ctx.textAlign='right';ctx.fillStyle=s.lv?COL.danger:COL.dim;ctx.fillText((s.lv?'🔥 ':'')+'톱니 속도 ×'+mul.toFixed(2),W-90,-HUD/2);
+  ctx.textAlign='right';ctx.fillStyle=s.lv?COL.danger:COL.dim;ctx.fillText((s.lv?'🔥 ':'')+'톱니 속도 ×'+mul.toFixed(2),W-6,-HUD/2);
   /* 가운데 문구 */
   if(s.over){
     ctx.fillStyle='rgba(7,11,22,.55)';ctx.fillRect(0,0,W,H);
