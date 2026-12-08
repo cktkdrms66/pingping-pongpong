@@ -47,7 +47,7 @@ dt{color:var(--ink);font-weight:700}dd{margin:0}
   <div id="menu">
     <div class="card">
       <h1>밀어밀어</h1>
-      <p class="sub">톱니에 닿으면 바로 탈락. 밀치고 버텨서 마지막까지 살아남으면 이긴다.</p>
+      <p class="sub">톱니나 벽 가시에 닿으면 바로 탈락. 밀치고 버텨서 마지막까지 살아남으면 이긴다.</p>
       <div id="home">
         <div class="row"><label for="name">닉네임</label><input id="name" maxlength="8" placeholder="닉네임" autocomplete="off"></div>
         <div class="row"><label for="bots">봇 수</label><select id="bots"></select></div>
@@ -71,6 +71,7 @@ dt{color:var(--ink);font-weight:700}dd{margin:0}
         <dt>마우스 좌클릭</dt><dd>그 방향으로 밀치기 (쿨타임 0.8초). 닿는 범위가 미리 보인다.</dd>
         <dt>1 2 3 4</dt><dd>감정표현 😆 😡 😭 👍 (스페이스: 마지막에 쓴 것 다시)</dd>
         <dt>30초마다</dt><dd>피버. 톱니가 빨라지고 계속 쌓인다.</dd>
+        <dt>벽</dt><dd>가시가 있어서 닿으면 탈락. 밀쳐서 벽에 박을 수도 있다.</dd>
       </dl>
     </div>
   </div>
@@ -78,7 +79,7 @@ dt{color:var(--ink);font-weight:700}dd{margin:0}
 <script>
 'use strict';
 /* ---------- 설정 ---------- */
-const W=800,H=544,HUD=54,PR=20,MAXP=8,STEP=1/120;
+const SPK=12,W=800,H=544,HUD=54,PR=20,MAXP=8,STEP=1/120;
 const CFG={speed:290,shoveCd:.8,shoveRange:90,shoveArc:.6,knock:560,knockDecay:6,freeze:3,feverEvery:30,feverMul:1.25,balls:14,maxBalls:20};
 const PCOL=['#4cc9ff','#ff8fab','#7dff9b','#ffd24a','#c58bff','#ff9f4a','#5ff2e0','#f1f3ff'];
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -124,9 +125,9 @@ function botTick(s,p,dt,mul){
       let cx=rx+vx*t,cy=ry+vy*t,d=Math.hypot(cx,cy);const dg=b.r+PR+45;
       if(d<dg){if(d<1){cx=-vy;cy=vx;d=Math.hypot(cx,cy)||1}const w=(dg-d)/dg*(1.6-t)*3;fx+=cx/d*w;fy+=cy/d*w}
     }
-    const m=80;
-    if(p.x<m)fx+=(m-p.x)/m*1.5;if(p.x>W-m)fx-=(p.x-(W-m))/m*1.5;
-    if(p.y<m)fy+=(m-p.y)/m*1.5;if(p.y>H-m)fy-=(p.y-(H-m))/m*1.5;
+    const m=95;
+    if(p.x<m)fx+=(m-p.x)/m*4;if(p.x>W-m)fx-=(p.x-(W-m))/m*4;
+    if(p.y<m)fy+=(m-p.y)/m*4;if(p.y>H-m)fy-=(p.y-(H-m))/m*4;
     fx+=(W/2-p.x)*.0012;fy+=(H/2-p.y)*.0012;
     p.wa+=(Math.random()-.5)*.8;
     const l=Math.hypot(fx,fy);
@@ -159,7 +160,12 @@ function step(s,dt){
     let dx=o.x-p.x,dy=o.y-p.y,d=Math.hypot(dx,dy);
     if(d<PR*2){if(d<.01){dx=1;dy=0;d=1}const h=(PR*2-d)/2;dx/=d;dy/=d;p.x-=dx*h;p.y-=dy*h;o.x+=dx*h;o.y+=dy*h}
   }
-  for(const p of ps){if(p.alive){p.x=clamp(p.x,PR,W-PR);p.y=clamp(p.y,PR,H-PR)}}
+  /* 벽에는 가시가 있어서 닿으면 탈락한다 */
+  for(const p of ps){
+    if(!p.alive)continue;
+    const m=SPK+PR*.7;
+    if(p.x<m||p.x>W-m||p.y<m||p.y>H-m){p.alive=false;p.ix=p.iy=0;p.x=clamp(p.x,PR,W-PR);p.y=clamp(p.y,PR,H-PR);s.ev.push({k:'die',i:p.i,x:Math.round(p.x),y:Math.round(p.y)})}
+  }
   for(const b of s.balls){
     b.x+=b.vx*mul*dt;b.y+=b.vy*mul*dt;
     if(b.x<b.r){b.x=b.r;b.vx=Math.abs(b.vx)}else if(b.x>W-b.r){b.x=W-b.r;b.vx=-Math.abs(b.vx)}
@@ -508,7 +514,11 @@ function draw(dt){
   ctx.strokeStyle='rgba(255,255,255,.035)';ctx.lineWidth=1;ctx.beginPath();
   for(let x=50;x<W;x+=50){ctx.moveTo(x,0);ctx.lineTo(x,H)}for(let y=40;y<H;y+=40){ctx.moveTo(0,y);ctx.lineTo(W,y)}ctx.stroke();
   if(hot>0){ctx.fillStyle='rgba(255,90,60,'+Math.min(.16,.03*hot+.02*Math.sin(now/150))+')';ctx.fillRect(0,0,W,H)}
-  ctx.strokeStyle=hot>0?COL.danger:COL.edge;ctx.lineWidth=4;ctx.strokeRect(0,0,W,H);
+  ctx.fillStyle=COL.danger;ctx.globalAlpha=.85;ctx.beginPath();
+  for(let x=0;x<W;x+=16){ctx.moveTo(x,0);ctx.lineTo(x+8,SPK);ctx.lineTo(x+16,0);ctx.moveTo(x,H);ctx.lineTo(x+8,H-SPK);ctx.lineTo(x+16,H)}
+  for(let y=0;y<H;y+=16){ctx.moveTo(0,y);ctx.lineTo(SPK,y+8);ctx.lineTo(0,y+16);ctx.moveTo(W,y);ctx.lineTo(W-SPK,y+8);ctx.lineTo(W,y+16)}
+  ctx.fill();ctx.globalAlpha=1;
+  ctx.strokeStyle=COL.danger;ctx.lineWidth=4;ctx.strokeRect(0,0,W,H);
   if(!s)return;
   /* 손님 화면은 받은 위치를 부드럽게 따라간다 */
   const k=mode==='guest'?1-Math.exp(-28*dt):1;
