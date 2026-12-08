@@ -155,6 +155,7 @@ hr{border:0;border-top:1px solid var(--edge);margin:2px 0;width:100%}
         <dt>E</dt><dd>대쉬. 마우스 방향으로 빠르게 미끄러진다.</dd>
         <dt>S</dt><dd>멈추기</dd>
         <dt>1 2 3 4</dt><dd>감정표현 😆 😡 😭 👍</dd>
+        <dt>스페이스</dt><dd>마지막에 쓴 감정표현 다시 쓰기</dd>
       </dl>
       <dl class="keys" id="keysWasd" hidden>
         <dt>W A S D</dt><dd>이동</dd>
@@ -178,7 +179,9 @@ hr{border:0;border-top:1px solid var(--edge);margin:2px 0;width:100%}
 'use strict';
 const W=1100,H=720,MID=H/2,BR=9,PR_BASE=22;
 let PR=PR_BASE*2;
-const CFG={speed:330,hp:100,qDmg:20,qCd:1.6,eCd:9,refund:1.0,qCast:0.18,qSpeed:1250,qRange:820,dashDist:250,dashDur:0.13,buf:0.35,freeze:1.6};
+const CFG={speed:330,hp:100,qDmg:20,qCd:1.6,eCd:9,refund:1.0,qCast:0.18,qSpeed:1250,qRange:820,dashDist:250,dashDur:0.13,buf:0.35,freeze:1.6,feverAt:30,feverQCd:0.2};
+/* 시작 30초 뒤 피버: 화살 쿨타임이 0.2초가 된다 */
+const isFever=s=>s.t>=CFG.freeze+CFG.feverAt&&s.t<1e8,qCdOf=s=>isFever(s)?CFG.feverQCd:CFG.qCd;
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const COL={floor:css('--floor'),floor2:css('--floor-2'),edge:css('--edge'),ink:css('--ink'),dim:css('--dim'),me:css('--me'),foe:css('--foe'),gold:css('--gold')};
 const FONT_D=css('--display'),FONT_B=css('--body');
@@ -201,7 +204,7 @@ function doSkill(s,p,c){
   const ux=dx/d,uy=dy/d;
   if(c.t==='q'){
     if(p.cdQ>0)return;
-    p.cdQ=CFG.qCd;p.cast=CFG.qCast;p.ax=ux;p.ay=uy;p.face=Math.atan2(uy,ux);
+    p.cdQ=qCdOf(s);p.cast=CFG.qCast;p.ax=ux;p.ay=uy;p.face=Math.atan2(uy,ux);
     s.ev.push({k:'cast',i:p.i});
   }else if(c.t==='e'){
     if(p.cdE>0)return;
@@ -220,7 +223,7 @@ function step(s,dt){
   s.t+=dt;if(s.over)return;
   if(s.freeze>0)s.freeze-=dt;
   for(const p of s.players){
-    p.cdQ=Math.max(0,p.cdQ-dt);p.cdE=Math.max(0,p.cdE-dt);
+    p.cdQ=Math.max(0,p.cdQ-dt);p.cdE=Math.max(0,p.cdE-dt);if(isFever(s)&&p.cdQ>CFG.feverQCd)p.cdQ=CFG.feverQCd;
     const ox=p.x,oy=p.y;
     if(p.dash>0){
       p.dash-=dt;const k=1-Math.max(0,p.dash)/CFG.dashDur;
@@ -527,9 +530,10 @@ function bgmTick(){
   if(bNext<ac.currentTime)bNext=ac.currentTime+.06;
   while(bNext<ac.currentTime+.18){bgmStep(bStep,bNext);bNext+=B_STEP;bStep=(bStep+1)%64}
 }
-let wasFrozen=false,wasECd=0;
+let wasFrozen=false,wasECd=0,wasFever=false,feverAt=-9;
 function cueTick(){
-  if(mode==='menu'){wasFrozen=false;wasECd=0;return}
+  if(mode==='menu'){wasFrozen=false;wasECd=0;wasFever=false;return}
+  {const fv=isFever(state)&&!state.over;if(fv&&!wasFever){feverAt=performance.now();thump(220,50,.3,.7);snap(800,7000,.35,.4,1.5);jingle([72,76,79,84,88],.07,'square',.09)}wasFever=fv}
   const fr=state.freeze>0;
   if(wasFrozen&&!fr){tone(hz(84),.3,'square',.09);tone(hz(91),.3,'triangle',.09);thump(200,70,.15,.4);snap(6000,3000,.05,.2,1)}
   wasFrozen=fr;
@@ -540,7 +544,8 @@ function cueTick(){
 
 /* ---------- 감정표현 (숫자키 1~4) ---------- */
 const EMO=['😆','😡','😭','👍'],EMO_DUR=2000;
-let emo=[null,null],emoAt=0;
+let emo=[null,null],emoAt=0,lastEmo=0,aiEmoT=0;
+try{const v=+localStorage.getItem('duel-emo');if(v>=0&&v<4)lastEmo=v|0}catch(e){}
 function showEmo(i,n){
   if(!(n>=0&&n<EMO.length)||(i!==0&&i!==1))return;
   emo[i]={n,at:performance.now()};
@@ -548,8 +553,14 @@ function showEmo(i,n){
 }
 function sendEmo(n){
   const now=performance.now();if(now-emoAt<350)return;emoAt=now;
-  showEmo(me,n);
+  showEmo(me,n);lastEmo=n;try{localStorage.setItem('duel-emo',n)}catch(e){}
   if((mode==='host'||mode==='guest')&&conn&&conn.open)conn.send({k:'emo',n});
+}
+/* AI: 맞히면 웃고, 맞으면 화내거나 울고, 판이 끝나면 한마디 */
+function aiEmo(list,chance){
+  if(mode!=='ai'||Math.random()>chance)return;
+  const n=list[Math.floor(Math.random()*list.length)];
+  clearTimeout(aiEmoT);aiEmoT=setTimeout(()=>{if(mode==='ai')showEmo(1-me,n)},350+Math.random()*450);
 }
 function drawEmo(i){
   const e=emo[i];if(!e)return;
@@ -570,8 +581,8 @@ function onEvent(e){
   const mine=e.i===me,col=mine?COL.me:COL.foe,[vx,vy]=e.x==null?[0,0]:toView(e.x,e.y);
   if(e.k==='fire'){burst(vx,vy,col,6,160);snap(5000,1200,.05,.3,1.5);tone(mine?1900:1500,.1,'square',.09,mine?420:330);tone(mine?950:750,.12,'triangle',.12,mine?210:170)}
   else if(e.k==='dash'){{const[x2,y2]=toView(e.x2,e.y2);trails.push({x:vx,y:vy,x2,y2,t:0,col})};snap(500,4500,.2,.4,2.5);tone(180,.16,'triangle',.1,700)}
-  else if(e.k==='hit'){burst(vx,vy,col,18,340);floats.push({x:vx,y:vy-34,t:0,txt:'-'+CFG.qDmg,col});flash[e.i]=.18;shake=mine?9:5;thump(mine?190:260,45,.2,.7);snap(2600,900,.07,.55,1);tone(mine?320:480,.07,'square',.12,90);if(!mine&&ac){const t=ac.currentTime;tone(hz(88),.09,'square',.07,0,t+.03);tone(hz(95),.16,'square',.07,0,t+.09)}}
-  else if(e.k==='ko'){burst(vx,vy,col,60,520);shake=16;if(mode==='host'||mode==='guest')recordResult(!mine);thump(170,28,.7,.9);snap(3000,200,.45,.6,.7);tone(110,.5,'sawtooth',.1,35);if(mine)jingle([67,63,60,55],.16,'triangle',.1);else jingle([72,76,79,84],.11,'square',.07)}
+  else if(e.k==='hit'){burst(vx,vy,col,18,340);floats.push({x:vx,y:vy-34,t:0,txt:'-'+CFG.qDmg,col});flash[e.i]=.18;shake=mine?9:5;thump(mine?190:260,45,.2,.7);snap(2600,900,.07,.55,1);tone(mine?320:480,.07,'square',.12,90);aiEmo(mine?[0,0,3]:[1,1,2],mine?.45:.35);if(!mine&&ac){const t=ac.currentTime;tone(hz(88),.09,'square',.07,0,t+.03);tone(hz(95),.16,'square',.07,0,t+.09)}}
+  else if(e.k==='ko'){aiEmo(mine?[0,3]:[2,2,1],1);burst(vx,vy,col,60,520);shake=16;if(mode==='host'||mode==='guest')recordResult(!mine);thump(170,28,.7,.9);snap(3000,200,.45,.6,.7);tone(110,.5,'sawtooth',.1,35);if(mine)jingle([67,63,60,55],.16,'triangle',.1);else jingle([72,76,79,84],.11,'square',.07)}
 }
 
 /* ---------- 네트워크 (PeerJS, 방장이 판정) ---------- */
@@ -694,7 +705,7 @@ addEventListener('keydown',e=>{
     if(e.code==='KeyQ')send({t:'q',x:w.x,y:w.y});
     else if(e.code==='KeyE')send({t:'e',x:w.x,y:w.y});
     else if(e.code==='KeyS')send({t:'stop'});
-    else if(e.code==='Space')e.preventDefault();
+    else if(e.code==='Space'){e.preventDefault();sendEmo(lastEmo)}
   }else if(e.code==='Space'||e.code==='ShiftLeft'||e.code==='ShiftRight'){e.preventDefault();wasdDash()}
 });
 addEventListener('keyup',e=>{keys[e.code]=false});
@@ -821,7 +832,7 @@ function drawHud(){
   ctx.fillStyle=COL.floor;ctx.fillRect(0,fh,fw,hudH());ctx.fillStyle=COL.edge;ctx.fillRect(0,fh,fw,3);
   bar(40,bw,my,COL.me,myDoc?myDoc.nick:'나',false);
   bar(fw-40-bw,bw,foe,COL.foe,mode==='ai'?'AI':(foeNick||'상대'),true);
-  const wk=ctl==='wasd',slots=[[wk?'클릭':'Q','화살',my.cdQ,CFG.qCd],[wk?'·':'W','',-1,1],[wk?'SPC':'E','대쉬',my.cdE,CFG.eCd],[wk?'·':'R','',-1,1]],sz=62,gap=10,x0=fw/2-(sz*4+gap*3)/2,y0=fh+(tall?58:12);
+  const wk=ctl==='wasd',slots=[[wk?'클릭':'Q','화살',my.cdQ,qCdOf(state)],[wk?'·':'W','',-1,1],[wk?'SPC':'E','대쉬',my.cdE,CFG.eCd],[wk?'·':'R','',-1,1]],sz=62,gap=10,x0=fw/2-(sz*4+gap*3)/2,y0=fh+(tall?58:12);
   slots.forEach((sl,k)=>{
     const x=x0+k*(sz+gap),locked=sl[2]<0,ready=!locked&&sl[2]<=0;
     ctx.fillStyle='rgba(8,12,22,.82)';rr(x,y0,sz,sz,5);ctx.fill();
@@ -878,7 +889,18 @@ function draw(){
     const win=s.winner===me;
     bigText(win?'승리':'패배',mode==='guest'?'스페이스: 다시 하기 요청 · Esc: 메뉴':'스페이스: 다시 하기 · Esc: 메뉴',win?COL.me:COL.foe);
   }else if(s.freeze>0)bigText('준비','',COL.ink);
+  else if(isFever(s)){
+    const a=performance.now(),g=ctx.createLinearGradient(0,0,0,FH()),pu=.10+.05*Math.sin(a/140);
+    g.addColorStop(0,'rgba(255,170,40,'+pu+')');g.addColorStop(.5,'rgba(255,170,40,0)');g.addColorStop(1,'rgba(255,170,40,'+pu+')');
+    ctx.fillStyle=g;ctx.fillRect(0,0,FW(),FH());
+    ctx.font='400 22px '+FONT_D;ctx.textAlign='left';ctx.textBaseline='top';ctx.fillStyle=COL.gold;ctx.fillText('🔥 FEVER',12,10);
+    if(a-feverAt<1300)bigText('FEVER!','화살 쿨타임 0.2초',COL.gold);
+  }
   else if(s.t<CFG.freeze+.7)bigText('시작!','',COL.gold);
+  if(!s.over&&s.freeze<=0&&!isFever(s)&&s.t<1e8){
+    const left=Math.ceil(CFG.freeze+CFG.feverAt-s.t);
+    ctx.font='400 20px '+FONT_D;ctx.textAlign='left';ctx.textBaseline='top';ctx.fillStyle=left<=5?COL.gold:COL.dim;ctx.fillText('피버까지 '+left,12,10);
+  }
 }
 
 /* ---------- 루프 ---------- */
