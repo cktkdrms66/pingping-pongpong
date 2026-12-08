@@ -15,8 +15,29 @@ html,body{height:100%}
 body{margin:0;background:var(--floor);color:var(--ink);font-family:var(--body);overflow:hidden;user-select:none;-webkit-user-select:none}
 #stage{position:relative;height:100%;display:flex;align-items:center;justify-content:center}
 canvas{display:block;background:var(--floor);cursor:crosshair}
-#menu,#setup{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(8,12,22,.82);padding:16px;overflow:auto}
-#setup{background:rgba(8,12,22,.7)}
+#menu,#setup,#login,#profile{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(8,12,22,.82);padding:16px;overflow:auto}
+#setup,#profile{background:rgba(8,12,22,.7)}
+.card.wide{width:min(680px,100%)}
+h1.small{font-size:clamp(30px,6vw,40px)}
+.row.head{justify-content:space-between}
+.me{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.me img,#rank img,#rank .ph{width:36px;height:36px;border-radius:50%;object-fit:cover;border:2px solid var(--edge);flex:none}
+#rank .ph{background:var(--floor-2)}
+.meText{display:flex;flex-direction:column;line-height:1.25;min-width:0}
+.meText span{color:var(--gold);font-weight:700;font-size:13px;font-variant-numeric:tabular-nums}
+.me button{padding:8px 12px;font-size:13px}
+input.text{letter-spacing:0;text-transform:none;width:14em;font-weight:500}
+#loginMsg{min-height:1.5em;color:var(--gold);line-height:1.5}
+#rank{list-style:none;margin:0;padding:0;max-height:min(46vh,380px);overflow:auto;border:1px solid var(--edge);border-radius:4px;background:var(--floor)}
+#rank li{display:grid;grid-template-columns:2.4em 36px minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:8px 14px;border-bottom:1px solid var(--edge);font-variant-numeric:tabular-nums}
+#rank li:last-child{border-bottom:0}
+#rank li.mine{background:rgba(63,208,255,.1)}
+#rank li.empty{display:block;color:var(--dim);padding:18px 14px}
+#rank .no{font-family:var(--display);font-size:20px;color:var(--dim)}
+#rank li:nth-child(1) .no{color:var(--gold)}
+#rank .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rank .sc{font-weight:700;color:var(--gold)}
+#rank .wl{color:var(--dim);font-size:13px;min-width:6.5em;text-align:right}
 h2{font-family:var(--display);font-weight:400;font-size:30px;margin:0}
 .row.end{justify-content:flex-end}
 .card{width:min(560px,100%);background:var(--panel);border:1px solid var(--edge);border-radius:6px;padding:28px 28px 22px;display:flex;flex-direction:column;gap:18px}
@@ -44,41 +65,58 @@ hr{border:0;border-top:1px solid var(--edge);margin:2px 0;width:100%}
 
 <div id="stage">
   <canvas id="cv"></canvas>
-  <div id="menu">
-    <div class="card">
+  <div id="login">
+    <form class="card" id="loginForm">
       <h1>핑핑<span>퐁퐁</span></h1>
-      <p class="sub">가운데 선은 못 넘고 화살만 넘어간다. 먼저 쓰러뜨리는 쪽이 이긴다.</p>
+      <p class="sub">닉네임과 비밀번호를 넣으면 들어간다. 처음 쓰는 닉네임이면 그 자리에서 새로 만들어진다.</p>
       <div class="row">
-        <span class="label">내 프로필</span>
+        <label class="label" for="nick">닉네임</label>
+        <input class="text" id="nick" maxlength="10" autocomplete="username" spellcheck="false" placeholder="10자까지">
+      </div>
+      <div class="row">
+        <label class="label" for="pw">비밀번호</label>
+        <input class="text" id="pw" type="password" autocomplete="current-password" placeholder="6자 이상">
+      </div>
+      <div class="row">
+        <button class="go" id="btnLogin" type="submit">들어가기</button>
+        <button id="btnGuestAI" type="button">로그인 없이 AI 연습</button>
+      </div>
+      <div id="loginMsg" role="status"></div>
+    </form>
+  </div>
+  <div id="menu" hidden>
+    <div class="card wide">
+      <div class="row head">
+        <h1 class="small">핑핑<span>퐁퐁</span></h1>
+        <div class="me">
+          <img id="meAv" alt="" hidden>
+          <div class="meText"><b id="meNick"></b><span id="meScore"></span></div>
+          <button id="btnProfile">프로필 변경</button>
+          <button id="btnLogout">로그아웃</button>
+        </div>
+      </div>
+      <div class="label">랭킹</div>
+      <ol id="rank"><li class="empty">순위표를 불러오는 중…</li></ol>
+      <div class="row">
+        <button class="go" id="btnHost">방 만들기</button>
+        <input id="code" maxlength="5" placeholder="방 코드" autocomplete="off" spellcheck="false">
+        <button id="btnJoin">게임 참가</button>
+        <button id="btnAI">AI 연습</button>
+      </div>
+      <div id="lobby" role="status"></div>
+    </div>
+  </div>
+  <div id="profile" hidden>
+    <div class="card" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
+      <h2 id="profileTitle">프로필 변경</h2>
+      <p class="sub">사진을 고르면 캐릭터와 순위표에 들어간다. 정사각형으로 알아서 잘린다.</p>
+      <div class="row">
         <img id="avPrev" alt="내 프로필 미리보기" hidden>
         <button id="btnAv">이미지 고르기</button>
         <button id="btnAvDel" hidden>지우기</button>
         <input id="avFile" type="file" accept="image/*" hidden>
       </div>
-      <hr>
-      <div class="row">
-        <span class="label">혼자</span>
-        <button class="go" id="btnAI">AI와 대전</button>
-      </div>
-      <div class="row">
-        <span class="label">친구와 대전</span>
-        <button id="btnHost">방 만들기</button>
-        <input id="code" maxlength="5" placeholder="방 코드" autocomplete="off" spellcheck="false">
-        <button id="btnJoin">참가</button>
-      </div>
-      <div id="lobby" role="status"></div>
-      <hr>
-      <dl class="keys" id="keysLol">
-        <dt>마우스 우클릭</dt><dd>이동 (누른 채 끌면 계속 따라감)</dd>
-        <dt>Q</dt><dd>화살. 마우스 방향으로 날아간다. 맞히면 화살·대쉬 쿨타임이 줄어든다.</dd>
-        <dt>E</dt><dd>대쉬. 마우스 방향으로 빠르게 미끄러진다.</dd>
-        <dt>S</dt><dd>멈추기</dd>
-      </dl>
-      <dl class="keys" id="keysWasd" hidden>
-        <dt>W A S D</dt><dd>이동</dd>
-        <dt>마우스 좌클릭</dt><dd>화살. 마우스 방향으로 날아간다. 맞히면 화살·대쉬 쿨타임이 줄어든다.</dd>
-        <dt>스페이스 · 쉬프트</dt><dd>대쉬. 이동 중이면 가던 방향으로, 서 있으면 마우스 방향으로.</dd>
-      </dl>
+      <div class="row end"><button class="go" id="profileClose">닫기</button></div>
     </div>
   </div>
   <div id="setup" hidden>
@@ -107,6 +145,18 @@ hr{border:0;border-top:1px solid var(--edge);margin:2px 0;width:100%}
         <button class="pick" data-lv="normal" aria-pressed="true">보통</button>
         <button class="pick" data-lv="hard" aria-pressed="false">어려움</button>
       </div>
+      <hr>
+      <dl class="keys" id="keysLol">
+        <dt>마우스 우클릭</dt><dd>이동 (누른 채 끌면 계속 따라감)</dd>
+        <dt>Q</dt><dd>화살. 마우스 방향으로 날아간다. 맞히면 화살·대쉬 쿨타임이 줄어든다.</dd>
+        <dt>E</dt><dd>대쉬. 마우스 방향으로 빠르게 미끄러진다.</dd>
+        <dt>S</dt><dd>멈추기</dd>
+      </dl>
+      <dl class="keys" id="keysWasd" hidden>
+        <dt>W A S D</dt><dd>이동</dd>
+        <dt>마우스 좌클릭</dt><dd>화살. 마우스 방향으로 날아간다. 맞히면 화살·대쉬 쿨타임이 줄어든다.</dd>
+        <dt>스페이스 · 쉬프트</dt><dd>대쉬. 이동 중이면 가던 방향으로, 서 있으면 마우스 방향으로.</dd>
+      </dl>
       <div class="row end">
         <button id="setupCancel">취소</button>
         <button class="go" id="setupGo">시작</button>
@@ -287,9 +337,12 @@ let myAvatar=null,myAvatarImg=null,avatars=[null,null];
 const loadImg=url=>new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=url});
 async function setMyAvatar(url,save){
   try{myAvatarImg=url?await loadImg(url):null;myAvatar=url||null}catch(e){myAvatarImg=null;myAvatar=null}
-  const pv=document.getElementById('avPrev');pv.hidden=!myAvatar;if(myAvatar)pv.src=myAvatar;
+  for(const id of ['avPrev','meAv']){const pv=document.getElementById(id);pv.hidden=!myAvatar;if(myAvatar)pv.src=myAvatar}
   document.getElementById('btnAvDel').hidden=!myAvatar;
-  if(save){try{if(myAvatar)localStorage.setItem('duel-avatar',myAvatar);else localStorage.removeItem('duel-avatar')}catch(e){}}
+  if(save){
+    try{if(myAvatar)localStorage.setItem('duel-avatar',myAvatar);else localStorage.removeItem('duel-avatar')}catch(e){}
+    if(user&&db)db.collection('users').doc(user.uid).update({avatar:myAvatar}).catch(()=>say('프로필 사진을 서버에 저장하지 못했어요. 잠시 뒤 다시 해 주세요.'));
+  }
 }
 async function pickAvatar(file){
   if(!file)return;
@@ -309,6 +362,87 @@ async function setFoeAvatar(d){
 }
 try{const a=localStorage.getItem('duel-avatar');if(a)setMyAvatar(a,false)}catch(e){}
 
+/* ---------- 계정·랭킹 (Firebase) ---------- */
+const FB_CFG={apiKey:'AIzaSyDQuVPJWmVva1XhXWXm76oQO3EdBaGj9fI',authDomain:'pingping-pongpong-game.firebaseapp.com',projectId:'pingping-pongpong-game',appId:'1:94822363488:web:be1af6f511118b14a2ee05'};
+const FB_SRC='https://www.gstatic.com/firebasejs/10.14.1/firebase-';
+let auth=null,db=null,user=null,myDoc=null,foeNick='',unsubs=[],fbReady=null;
+const loginEl=document.getElementById('login'),loginMsg=t=>{document.getElementById('loginMsg').textContent=t};
+const loadScript=src=>new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=src;sc.onload=()=>res();sc.onerror=()=>rej(new Error('load'));document.head.appendChild(sc)});
+function fbInit(){
+  if(!fbReady)fbReady=(async()=>{
+    for(const m of ['app','auth','firestore'])await loadScript(FB_SRC+m+'-compat.js');
+    firebase.initializeApp(FB_CFG);auth=firebase.auth();db=firebase.firestore();
+    auth.onAuthStateChanged(u=>{if(u)enter(u);else leave()});
+  })().catch(e=>{fbReady=null;throw e});
+  return fbReady;
+}
+/* 닉네임을 로그인용 주소로 바꾼다. 한글도 되도록 UTF-8 16진수로 적는다. */
+const nickEmail=n=>Array.from(new TextEncoder().encode(n)).map(b=>b.toString(16).padStart(2,'0')).join('')+'@ppp.example.com';
+function emailNick(e){try{const h=e.split('@')[0];return new TextDecoder().decode(new Uint8Array(h.match(/../g).map(x=>parseInt(x,16))))}catch(_){return '이름없음'}}
+async function login(){
+  const nick=document.getElementById('nick').value.trim().normalize('NFC'),pw=document.getElementById('pw').value;
+  if(!nick)return loginMsg('닉네임을 넣어 주세요.');
+  if([...nick].length>10)return loginMsg('닉네임은 10자까지예요.');
+  if(pw.length<6)return loginMsg('비밀번호는 6자 이상이어야 해요.');
+  loginMsg('들어가는 중…');
+  try{await fbInit()}catch(e){return loginMsg('서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요. 이 페이지에서 계속 안 되면 AI 연습만 할 수 있어요.')}
+  const email=nickEmail(nick);
+  try{await auth.signInWithEmailAndPassword(email,pw)}
+  catch(e){
+    if(e.code==='auth/network-request-failed')return loginMsg('서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.');
+    if(e.code==='auth/too-many-requests')return loginMsg('여러 번 틀려서 잠시 막혔어요. 조금 뒤에 다시 해 주세요.');
+    try{await auth.createUserWithEmailAndPassword(email,pw)}
+    catch(e2){
+      if(e2.code==='auth/email-already-in-use')return loginMsg('이미 있는 닉네임이에요. 비밀번호가 맞지 않아요.');
+      return loginMsg('들어가지 못했어요. 잠시 뒤 다시 해 주세요.');
+    }
+  }
+}
+async function enter(u){
+  if(user&&user.uid===u.uid)return;
+  user=u;const ref=db.collection('users').doc(u.uid);
+  try{
+    const snap=await ref.get();
+    if(snap.exists)myDoc=snap.data();
+    else{myDoc={nick:emailNick(u.email),score:1000,wins:0,losses:0,avatar:null};await ref.set(myDoc)}
+  }catch(e){user=null;loginMsg('내 기록을 불러오지 못했어요. 잠시 뒤 다시 해 주세요.');return}
+  if(myDoc.avatar)await setMyAvatar(myDoc.avatar,false);
+  else if(myAvatar)ref.update({avatar:myAvatar}).catch(()=>{});
+  showMe();loginMsg('');document.getElementById('pw').value='';
+  unsubs.push(ref.onSnapshot(d=>{if(d.exists){myDoc=d.data();showMe()}},()=>{}));
+  unsubs.push(db.collection('users').orderBy('score','desc').limit(50).onSnapshot(q=>renderRank(q.docs),()=>renderRank(null)));
+  if(mode==='menu')showHome();
+}
+function leave(){
+  for(const f of unsubs)f();unsubs=[];
+  if(user){user=null;myDoc=null;setMyAvatar(null,true)}
+  if(mode==='menu')showHome();
+}
+function showMe(){
+  document.getElementById('meNick').textContent=myDoc.nick;
+  document.getElementById('meScore').textContent=myDoc.score+'점 · '+myDoc.wins+'승 '+myDoc.losses+'패';
+}
+function renderRank(docs){
+  const ol=document.getElementById('rank');ol.textContent='';
+  const note=t=>{const li=document.createElement('li');li.className='empty';li.textContent=t;ol.appendChild(li)};
+  if(!docs)return note('순위표를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.');
+  if(!docs.length)return note('아직 아무도 없어요.');
+  docs.forEach((d,k)=>{
+    const u=d.data(),li=document.createElement('li'),el=(tag,cls,txt)=>{const e=document.createElement(tag);e.className=cls;if(txt!=null)e.textContent=txt;li.appendChild(e);return e};
+    if(user&&d.id===user.uid)li.className='mine';
+    el('span','no',k+1);
+    if(typeof u.avatar==='string'&&u.avatar.startsWith('data:image/')){const im=el('img','');im.src=u.avatar;im.alt=''}else el('span','ph');
+    el('span','nm',u.nick);el('span','sc',u.score+'점');el('span','wl',u.wins+'승 '+u.losses+'패');
+    ol.appendChild(li);
+  });
+}
+function recordResult(win){
+  if(!user||!db)return;
+  const inc=firebase.firestore.FieldValue.increment;
+  db.collection('users').doc(user.uid).update(win?{score:inc(10),wins:inc(1)}:{score:inc(-10),losses:inc(1)}).catch(()=>{});
+}
+function showHome(){loginEl.hidden=!!user;menu.hidden=!user}
+
 /* ---------- 소리 ---------- */
 let ac=null;
 function tone(f,d,type,vol,slide){
@@ -327,7 +461,7 @@ function onEvent(e){
   if(e.k==='fire'){burst(vx,vy,col,6,160);tone(mine?720:520,.09,'triangle',.07,mine?1300:900)}
   else if(e.k==='dash'){{const[x2,y2]=toView(e.x2,e.y2);trails.push({x:vx,y:vy,x2,y2,t:0,col})};tone(260,.14,'sine',.08,620)}
   else if(e.k==='hit'){burst(vx,vy,col,18,340);floats.push({x:vx,y:vy-34,t:0,txt:'-'+CFG.qDmg,col});flash[e.i]=.18;shake=mine?9:5;tone(mine?150:210,.16,'square',.08,60)}
-  else if(e.k==='ko'){burst(vx,vy,col,60,520);shake=16;tone(120,.5,'sawtooth',.09,40)}
+  else if(e.k==='ko'){burst(vx,vy,col,60,520);shake=16;if(mode==='host'||mode==='guest')recordResult(!mine);tone(120,.5,'sawtooth',.09,40)}
 }
 
 /* ---------- 네트워크 (PeerJS, 방장이 판정) ---------- */
@@ -350,7 +484,7 @@ function netErr(e){
 function closeNet(){try{if(conn)conn.close()}catch(e){}try{if(peer)peer.destroy()}catch(e){}conn=null;peer=null}
 function wire(c,asHost){
   conn=c;
-  c.on('open',()=>{me=asHost?0:1;startGame(asHost?'host':'guest');if(myAvatar)c.send({k:'av',d:myAvatar})});
+  c.on('open',()=>{me=asHost?0:1;startGame(asHost?'host':'guest');c.send({k:'av',d:myAvatar,nick:myDoc?myDoc.nick:''})});
   c.on('data',onData);
   c.on('close',()=>{if(mode==='host'||mode==='guest')toMenu('상대와 연결이 끊겼어요.')});
   c.on('error',netErr);
@@ -380,7 +514,7 @@ function cleanCmd(c){
 }
 function onData(m){
   if(!m)return;
-  if(m.k==='av'){setFoeAvatar(m.d);return}
+  if(m.k==='av'){setFoeAvatar(m.d);foeNick=typeof m.nick==='string'?[...m.nick].slice(0,10).join(''):'';return}
   if(mode==='host'){
     if(m.k==='cmd'){const c=cleanCmd(m.c);if(c)command(state,1,c)}
     else if(m.k==='again'&&state.over)restart();
@@ -395,8 +529,8 @@ function onData(m){
 /* ---------- 흐름 ---------- */
 function resetFx(){parts=[];floats=[];marks=[];trails=[];shake=0;flash=[0,0];rp=state.players.map(p=>({x:p.x,y:p.y}))}
 function restart(){state=newState();aiReset();resetFx();netEv=[]}
-function startGame(m){mode=m;menu.hidden=true;PR=PR_BASE*sizeMul;avatars=[null,null];avatars[me]=myAvatarImg;restart();if(m==='guest')state.t=1e9}
-function toMenu(msg){closeNet();mode='menu';menu.hidden=false;say(msg||'')}
+function startGame(m){mode=m;menu.hidden=true;loginEl.hidden=true;foeNick='';PR=PR_BASE*sizeMul;avatars=[null,null];avatars[me]=myAvatarImg;restart();if(m==='guest')state.t=1e9}
+function toMenu(msg){closeNet();mode='menu';showHome();say(msg||'')}
 function send(c){
   if(mode==='guest'){if(conn&&conn.open)conn.send({k:'cmd',c})}
   else if(mode==='ai'||mode==='host')command(state,me,c);
@@ -502,6 +636,15 @@ document.getElementById('setupGo').addEventListener('click',()=>{
   if(k==='ai'){closeNet();me=0;startGame('ai')}else if(k==='host')hostRoom();else if(k==='join')joinRoom();
 });
 document.getElementById('btnAI').addEventListener('click',()=>openSetup('ai'));
+document.getElementById('btnGuestAI').addEventListener('click',()=>openSetup('ai'));
+document.getElementById('loginForm').addEventListener('submit',e=>{e.preventDefault();login()});
+document.getElementById('btnLogout').addEventListener('click',()=>{closeNet();if(auth)auth.signOut()});
+const profileEl=document.getElementById('profile');
+document.getElementById('btnProfile').addEventListener('click',()=>{profileEl.hidden=false});
+document.getElementById('profileClose').addEventListener('click',()=>{profileEl.hidden=true});
+profileEl.addEventListener('mousedown',e=>{if(e.target===profileEl)profileEl.hidden=true});
+addEventListener('keydown',e=>{if(e.code==='Escape')profileEl.hidden=true});
+fbInit().catch(()=>{});
 document.getElementById('btnHost').addEventListener('click',()=>openSetup('host'));
 document.getElementById('btnJoin').addEventListener('click',()=>openSetup('join'));
 document.getElementById('code').addEventListener('keydown',e=>{if(e.key==='Enter')openSetup('join')});
@@ -559,8 +702,8 @@ function drawHud(){
     ctx.fillText(name+'  '+p.hp,right?x+w-8:x+8,by+12);
   };
   ctx.fillStyle=COL.floor;ctx.fillRect(0,fh,fw,hudH());ctx.fillStyle=COL.edge;ctx.fillRect(0,fh,fw,3);
-  bar(40,bw,my,COL.me,'나',false);
-  bar(fw-40-bw,bw,foe,COL.foe,mode==='ai'?'AI':'상대',true);
+  bar(40,bw,my,COL.me,myDoc?myDoc.nick:'나',false);
+  bar(fw-40-bw,bw,foe,COL.foe,mode==='ai'?'AI':(foeNick||'상대'),true);
   const wk=ctl==='wasd',slots=[[wk?'클릭':'Q','화살',my.cdQ,CFG.qCd],[wk?'·':'W','',-1,1],[wk?'SPC':'E','대쉬',my.cdE,CFG.eCd],[wk?'·':'R','',-1,1]],sz=62,gap=10,x0=fw/2-(sz*4+gap*3)/2,y0=fh+(tall?58:12);
   slots.forEach((sl,k)=>{
     const x=x0+k*(sz+gap),locked=sl[2]<0,ready=!locked&&sl[2]<=0;
