@@ -154,11 +154,13 @@ hr{border:0;border-top:1px solid var(--edge);margin:2px 0;width:100%}
         <dt>Q</dt><dd>화살. 마우스 방향으로 날아간다. 맞히면 화살·대쉬 쿨타임이 줄어든다.</dd>
         <dt>E</dt><dd>대쉬. 마우스 방향으로 빠르게 미끄러진다.</dd>
         <dt>S</dt><dd>멈추기</dd>
+        <dt>1 2 3 4</dt><dd>감정표현 😆 😡 😭 👍</dd>
       </dl>
       <dl class="keys" id="keysWasd" hidden>
         <dt>W A S D</dt><dd>이동</dd>
         <dt>마우스 좌클릭</dt><dd>화살. 마우스 방향으로 날아간다. 맞히면 화살·대쉬 쿨타임이 줄어든다.</dd>
         <dt>스페이스 · 쉬프트</dt><dd>대쉬. 이동 중이면 가던 방향으로, 서 있으면 마우스 방향으로.</dd>
+        <dt>1 2 3 4</dt><dd>감정표현 😆 😡 😭 👍</dd>
       </dl>
       <div class="row end">
         <button id="setupCancel">취소</button>
@@ -536,6 +538,32 @@ function cueTick(){
   wasECd=e;
 }
 
+/* ---------- 감정표현 (숫자키 1~4) ---------- */
+const EMO=['😆','😡','😭','👍'],EMO_DUR=2000;
+let emo=[null,null],emoAt=0;
+function showEmo(i,n){
+  if(!(n>=0&&n<EMO.length)||(i!==0&&i!==1))return;
+  emo[i]={n,at:performance.now()};
+  tone(i===me?700:520,.07,'sine',.12,i===me?1400:1040);snap(3000,5000,.03,.12,2);
+}
+function sendEmo(n){
+  const now=performance.now();if(now-emoAt<350)return;emoAt=now;
+  showEmo(me,n);
+  if((mode==='host'||mode==='guest')&&conn&&conn.open)conn.send({k:'emo',n});
+}
+function drawEmo(i){
+  const e=emo[i];if(!e)return;
+  const a=performance.now()-e.at;if(a>EMO_DUR){emo[i]=null;return}
+  const[x,y]=toView(rp[i].x,rp[i].y),sz=Math.max(34,PR*1.1),pop=a<160?.4+.6*(a/160)*(1.25-.25*a/160)/1:1;
+  const cy=Math.max(sz*.8+4,y-PR-30-sz*.75)-Math.sin(Math.min(a,400)/400*3.1416)*6;
+  ctx.save();ctx.globalAlpha=a>EMO_DUR-300?(EMO_DUR-a)/300:1;ctx.translate(x,cy);ctx.scale(pop,pop);
+  ctx.fillStyle='rgba(255,255,255,.95)';ctx.strokeStyle=i===me?COL.me:COL.foe;ctx.lineWidth=3;
+  rr(-sz*.75,-sz*.75,sz*1.5,sz*1.5,sz*.4);ctx.fill();ctx.stroke();
+  ctx.font=sz+'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillStyle='#000';ctx.fillText(EMO[e.n],0,sz*.06);
+  ctx.restore();
+}
+
 /* ---------- 이벤트 → 연출 ---------- */
 function burst(x,y,col,n,sp){for(let k=0;k<n;k++){const a=Math.random()*6.283,v=rand(.3,1)*sp;parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:rand(.25,.55),t:0,col})}}
 function onEvent(e){
@@ -597,6 +625,7 @@ function cleanCmd(c){
 function onData(m){
   if(!m)return;
   if(m.k==='av'){setFoeAvatar(m.d);foeNick=typeof m.nick==='string'?[...m.nick].slice(0,10).join(''):'';return}
+  if(m.k==='emo'){if(mode==='host'||mode==='guest')showEmo(1-me,m.n|0);return}
   if(mode==='host'){
     if(m.k==='cmd'){const c=cleanCmd(m.c);if(c)command(state,1,c)}
     else if(m.k==='again'&&state.over)restart();
@@ -611,7 +640,7 @@ function onData(m){
 /* ---------- 흐름 ---------- */
 function resetFx(){tone(hz(72),.14,'square',.08);thump(140,60,.1,.3);parts=[];floats=[];marks=[];trails=[];shake=0;flash=[0,0];rp=state.players.map(p=>({x:p.x,y:p.y}))}
 function restart(){state=newState();aiReset();resetFx();netEv=[]}
-function startGame(m){mode=m;menu.hidden=true;loginEl.hidden=true;foeNick='';PR=PR_BASE*sizeMul;avatars=[null,null];avatars[me]=myAvatarImg;restart();if(m==='guest')state.t=1e9}
+function startGame(m){emo=[null,null];mode=m;menu.hidden=true;loginEl.hidden=true;foeNick='';PR=PR_BASE*sizeMul;avatars=[null,null];avatars[me]=myAvatarImg;restart();if(m==='guest')state.t=1e9}
 function toMenu(msg){closeNet();mode='menu';showHome();say(msg||'')}
 function send(c){
   if(mode==='guest'){if(conn&&conn.open)conn.send({k:'cmd',c})}
@@ -659,6 +688,7 @@ addEventListener('keydown',e=>{
   if(e.repeat)return;
   if(e.code==='Escape'){toMenu('');return}
   if(e.code==='Enter'||(e.code==='Space'&&state.over)){e.preventDefault();again();return}
+  {const n=['1','2','3','4'].indexOf(e.code.replace(/^(Digit|Numpad)/,''));if(n>=0){sendEmo(n);return}}
   const w=world();
   if(ctl==='lol'){
     if(e.code==='KeyQ')send({t:'q',x:w.x,y:w.y});
@@ -834,6 +864,7 @@ function draw(){
     ctx.globalAlpha=1;ctx.strokeStyle='#fff';ctx.lineWidth=BR;ctx.beginPath();ctx.moveTo(x-ux*16,y-uy*16);ctx.lineTo(x,y);ctx.stroke();ctx.restore();
   }
   s.players.forEach((p,i)=>{if(!(s.over&&s.winner!==i))drawPlayer(p,i)});
+  drawEmo(0);drawEmo(1);
   for(const p of parts){ctx.globalAlpha=1-p.t/p.l;ctx.fillStyle=p.col;ctx.fillRect(p.x-2.5,p.y-2.5,5,5)}
   ctx.globalAlpha=1;
   ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='400 28px '+FONT_D;
