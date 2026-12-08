@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>밀밀쾅쾅</title>
+<title>밀어밀어</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -34,17 +34,19 @@ hr{border:0;border-top:1px solid var(--edge);margin:16px 0 6px}
 #msg{color:var(--gold);font-size:13px;min-height:18px;margin-top:10px}
 dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:10px 0 0;font-size:13px;color:var(--dim)}
 dt{color:var(--ink);font-weight:700}dd{margin:0}
-#btnSnd{position:absolute;top:10px;right:10px;font-size:12px;padding:6px 10px;color:var(--gold);background:rgba(13,20,40,.8)}
-#btnSnd[aria-pressed=false]{color:var(--dim);text-decoration:line-through}
+.snd{position:absolute;top:10px;right:10px;font-size:12px;padding:6px 10px;color:var(--gold);background:rgba(13,20,40,.8)}
+#btnBgm{right:72px}
+.snd[aria-pressed=false]{color:var(--dim);text-decoration:line-through}
 </style>
 </head>
 <body>
 <div id="stage">
   <canvas id="cv"></canvas>
-  <button id="btnSnd" aria-pressed="true">효과음</button>
+  <button id="btnBgm" class="snd" aria-pressed="true">브금</button>
+  <button id="btnSnd" class="snd" aria-pressed="true">효과음</button>
   <div id="menu">
     <div class="card">
-      <h1>밀밀쾅쾅</h1>
+      <h1>밀어밀어</h1>
       <p class="sub">톱니에 닿으면 바로 탈락. 밀치고 버텨서 마지막까지 살아남으면 이긴다.</p>
       <div id="home">
         <div class="row"><label for="name">닉네임</label><input id="name" maxlength="8" placeholder="닉네임" autocomplete="off"></div>
@@ -67,6 +69,7 @@ dt{color:var(--ink);font-weight:700}dd{margin:0}
       <dl>
         <dt>W A S D</dt><dd>이동</dd>
         <dt>마우스 좌클릭</dt><dd>그 방향으로 밀치기 (쿨타임 0.8초). 닿는 범위가 미리 보인다.</dd>
+        <dt>1 2 3 4</dt><dd>감정표현 😆 😡 😭 👍 (스페이스: 마지막에 쓴 것 다시)</dd>
         <dt>30초마다</dt><dd>피버. 톱니가 빨라지고 계속 쌓인다.</dd>
       </dl>
     </div>
@@ -170,14 +173,15 @@ function step(s,dt){
 }
 
 /* ---------- 효과음 ---------- */
-let ac=null,sfxG=null,noiseBuf=null,sndOn=true;
-try{sndOn=localStorage.getItem('mm-snd')!=='0'}catch(e){}
-function applySnd(){$('btnSnd').setAttribute('aria-pressed',sndOn?'true':'false');try{localStorage.setItem('mm-snd',sndOn?'1':'0')}catch(e){}if(sfxG)sfxG.gain.value=sndOn?1:0}
+let ac=null,sfxG=null,bgmG=null,noiseBuf=null,sndOn=true,bgmOn=true;
+try{sndOn=localStorage.getItem('mm-snd')!=='0';bgmOn=localStorage.getItem('mm-bgm')!=='0'}catch(e){}
+function applySnd(){$('btnSnd').setAttribute('aria-pressed',sndOn?'true':'false');try{localStorage.setItem('mm-snd',sndOn?'1':'0')}catch(e){}if(sfxG)sfxG.gain.value=sndOn?1:0;
+  $('btnBgm').setAttribute('aria-pressed',bgmOn?'true':'false');try{localStorage.setItem('mm-bgm',bgmOn?'1':'0')}catch(e){}if(bgmG)bgmG.gain.setTargetAtTime(bgmOn?.5:0,ac.currentTime,.05)}
 function audioOn(){
   if(!ac){
     try{
       ac=new (window.AudioContext||window.webkitAudioContext)();
-      sfxG=ac.createGain();const c=ac.createDynamicsCompressor();c.threshold.value=-14;c.ratio.value=6;sfxG.connect(c).connect(ac.destination);
+      sfxG=ac.createGain();const c=ac.createDynamicsCompressor();c.threshold.value=-14;c.ratio.value=6;sfxG.connect(c).connect(ac.destination);bgmG=ac.createGain();bgmG.gain.value=0;bgmG.connect(ac.destination);
       noiseBuf=ac.createBuffer(1,Math.floor(ac.sampleRate*.25),ac.sampleRate);
       const d=noiseBuf.getChannelData(0);for(let k=0;k<d.length;k++)d[k]=Math.random()*2-1;
       applySnd();
@@ -201,6 +205,30 @@ function snap(f0,f1,d,vol,q){
 }
 const hz=n=>440*Math.pow(2,(n-69)/12);
 function jingle(notes,gap,type,vol){notes.forEach((n,k)=>tone(hz(n),gap*1.6,type,vol,0,k*gap))}
+/* 브금: 132BPM, 네 마디(Am-F-C-G) 반복. 판이 시작되면 드럼이 붙고, 피버가 쌓일수록 조금씩 빨라진다. */
+function btone(f,d,type,vol,t,slide){
+  try{const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t+d);
+    g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(bgmG);o.start(t);o.stop(t+d)}catch(e){}
+}
+function bhat(t,vol,d){
+  try{const n=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();n.buffer=noiseBuf;f.type='highpass';f.frequency.value=6500;
+    g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);n.connect(f).connect(g).connect(bgmG);n.start(t);n.stop(t+d)}catch(e){}
+}
+const B_CH=[[9,12,16],[5,9,12],[0,4,7],[7,11,14]],B_MEL=[2,-1,1,2,-1,0,1,-1,2,1,0,-1,1,-1,0,-1];
+let bNext=0,bK=0;
+function bgmStep(k,t,game){
+  const c=B_CH[(k>>4)%4],q=k%16;
+  if(q%4===0||q%4===3)btone(hz(33+c[0]),.16,'triangle',.22,t);
+  if(game||q%2===0)btone(hz(57+c[[0,1,2,1][q%4]]),.1,'square',.03,t);
+  const m=B_MEL[q];if(m>=0)btone(hz(69+c[m]),.2,'sine',.085,t);
+  if(game){if(q%4===0)btone(150,.12,'sine',.32,t,45);if(q%4===2)bhat(t,.07,.04);if(q===4||q===12)bhat(t,.1,.1)}
+}
+function bgmTick(){
+  if(!ac||!bgmOn||ac.state!=='running'){bNext=0;return}
+  const now=ac.currentTime,play=phase==='play'&&mode!=='menu'&&!!state,st=60/132/4/(1+(play?Math.min(state.lv,6):0)*.05);
+  if(bNext<now)bNext=now+.05;
+  while(bNext<now+.12){bgmStep(bK++,bNext,play&&!state.over);bNext+=st}
+}
 
 /* ---------- 전역 상태 ---------- */
 const cv=$('cv'),ctx=cv.getContext('2d'),menu=$('menu');
@@ -211,6 +239,37 @@ function say(t){$('msg').textContent=t||''}
 function myName(){const v=$('name').value.trim();return[...(v||'나')].slice(0,8).join('')}
 function sawCount(){return clamp(+$(mode==='host'?'saws2':'saws').value||CFG.balls,1,CFG.maxBalls)}
 function botCount(){return clamp(+$(mode==='host'?'bots2':'bots').value||0,0,MAXP-1)}
+
+/* ---------- 감정표현 (숫자키 1~4, 스페이스는 마지막 것) ---------- */
+const EMO=['😆','😡','😭','👍'],EMO_DUR=2000;
+let emo=[],emoAt=0,lastEmo=0;
+try{const v=+localStorage.getItem('mm-emo');if(v>=0&&v<4)lastEmo=v|0}catch(e){}
+function showEmo(i,n){
+  if(!(n>=0&&n<EMO.length)||!(i>=0&&i<MAXP))return;
+  emo[i]={n,at:performance.now()};tone(i===me?700:520,.07,'sine',.12,i===me?1400:1040);
+}
+function emoAll(i,n){showEmo(i,n);if(mode==='host')for(const g of guests)if(g.c.open)g.c.send({k:'emo',i,n})}
+function sendEmo(n){
+  const now=performance.now();if(now-emoAt<350||phase!=='play'||me<0)return;emoAt=now;
+  lastEmo=n;try{localStorage.setItem('mm-emo',n)}catch(e){}
+  if(mode==='guest'){if(conn&&conn.open)conn.send({k:'emo',n})}else emoAll(me,n);
+}
+function botEmo(e){
+  if(e.k!=='die'&&e.k!=='over')return;
+  const s=state,later=(i,n)=>setTimeout(()=>{if(state===s&&phase==='play')emoAll(i,n)},300+Math.random()*500);
+  if(e.k==='die'&&s.players[e.i]&&s.players[e.i].bot&&Math.random()<.5)later(e.i,Math.random()<.6?2:1);
+  const bots=s.players.filter(p=>p.bot&&p.alive);
+  if(bots.length&&Math.random()<(e.k==='over'?1:.35))later(bots[Math.floor(Math.random()*bots.length)].i,e.k==='over'?3:0);
+}
+function drawEmo(i){
+  const e=emo[i],q=sp[i];if(!e||!q)return;
+  const a=performance.now()-e.at;if(a>EMO_DUR){emo[i]=null;return}
+  const sz=30,pop=a<160?.4+.6*a/160:1,cy=Math.max(sz,q.y-PR-34-sz*.8)-Math.sin(Math.min(a,400)/400*3.1416)*6;
+  ctx.save();ctx.globalAlpha=a>EMO_DUR-300?(EMO_DUR-a)/300:1;ctx.translate(q.x,cy);ctx.scale(pop,pop);
+  ctx.fillStyle='rgba(255,255,255,.95)';ctx.strokeStyle=PCOL[i%PCOL.length];ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,0,sz*.78,0,6.283);ctx.fill();ctx.stroke();
+  ctx.font=sz+'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#000';ctx.fillText(EMO[e.n],0,sz*.06);
+  ctx.restore();
+}
 
 /* ---------- 이벤트 → 연출 ---------- */
 function burst(x,y,col,n,spd){for(let k=0;k<n;k++){const a=Math.random()*6.283,v=(.3+Math.random()*.7)*spd;parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:.3+Math.random()*.4,t:0,col})}}
@@ -243,7 +302,7 @@ function ui(){
     if(mode==='guest')say('방장이 시작하기를 기다리는 중입니다.');
   }
 }
-function resetFx(){parts=[];shake=0;feverT=-9;sp=[];sb=[];lastCnt=0}
+function resetFx(){emo=[];parts=[];shake=0;feverT=-9;sp=[];sb=[];lastCnt=0}
 function begin(ns,you){names=ns;me=you;phase='play';resetFx();ui();tone(hz(72),.14,'square',.08)}
 function hostRoster(){
   const ros=[{name:myName()}];
@@ -304,6 +363,7 @@ async function hostRoom(){
     });
     c.on('data',m=>{
       if(!g.in||!m)return;
+      if(m.k==='emo'){const now=performance.now();if(phase==='play'&&g.pi>=0&&!(now-g.eAt<300)){g.eAt=now;emoAll(g.pi,m.n|0)}return}
       if(m.k==='hi'){g.name=cleanName(m.name);if(phase==='lobby')sendLobby()}
       else if(phase==='play'&&state&&g.pi>=0){
         const p=state.players[g.pi];if(!p)return;
@@ -335,6 +395,7 @@ async function joinRoom(){
 }
 function onHostData(m){
   if(!m||mode!=='guest')return;
+  if(m.k==='emo'){if(phase==='play')showEmo(m.i|0,m.n|0);return}
   if(m.k==='full'){toMenu('방이 가득 찼습니다.');return}
   if(m.k==='lobby'&&Array.isArray(m.names)){lobbyNames=m.names.slice(0,MAXP).map(cleanName);if(phase==='lobby')ui();return}
   if(m.k==='start'&&Array.isArray(m.names)){state=null;begin(m.names.slice(0,MAXP).map(cleanName),m.you|0);return}
@@ -360,7 +421,9 @@ addEventListener('keydown',e=>{
   keys[e.code]=true;
   if(mode==='menu'||e.repeat)return;
   if(e.code==='Escape'){toMenu('');return}
-  if((e.code==='Space'||e.code==='Enter')&&phase==='play'&&state&&state.over&&mode!=='guest'){e.preventDefault();startRound()}
+  if((e.code==='Space'||e.code==='Enter')&&phase==='play'&&state&&state.over&&mode!=='guest'){e.preventDefault();startRound();return}
+  const en=['1','2','3','4'].indexOf(e.code.replace(/^(Digit|Numpad)/,''));
+  if(en>=0)sendEmo(en);else if(e.code==='Space'){e.preventDefault();sendEmo(lastEmo)}
 });
 addEventListener('keyup',e=>{keys[e.code]=false});
 addEventListener('blur',()=>{keys={}});
@@ -385,6 +448,7 @@ $('bots2').addEventListener('change',()=>{if(mode==='host')sendLobby()});
 $('btnStart').addEventListener('click',()=>{if(mode==='host'){say('');startRound()}});
 $('btnLeave').addEventListener('click',()=>toMenu(''));
 $('btnSnd').addEventListener('click',()=>{sndOn=!sndOn;applySnd()});
+$('btnBgm').addEventListener('click',()=>{bgmOn=!bgmOn;applySnd()});
 applySnd();
 
 /* ---------- 그리기 ---------- */
@@ -454,6 +518,7 @@ function draw(dt){
   s.balls.forEach((b,i)=>{sb[i].x+=(b.x-sb[i].x)*k;sb[i].y+=(b.y-sb[i].y)*k;sb[i].r=b.r});
   s.players.forEach((p,i)=>{if(p.alive)drawPlayer(p,sp[i])});
   sb.forEach((b,i)=>drawSaw(b,i,now,hot));
+  for(let i=0;i<s.players.length;i++)drawEmo(i);
   for(const p of parts){ctx.globalAlpha=1-p.t/p.l;ctx.fillStyle=p.col;ctx.fillRect(p.x-3,p.y-3,6,6)}
   ctx.globalAlpha=1;
   /* 위쪽 정보 줄 */
@@ -483,7 +548,7 @@ function frame(now){
     if(mode==='solo'||mode==='host'){
       const p=state.players[me];if(p&&p.alive){const v=moveVec();p.ix=v.x;p.iy=v.y}
       acc+=dt;while(acc>=STEP){step(state,STEP);acc-=STEP}
-      for(const e of state.ev.splice(0)){onEvent(e);netEv.push(e)}
+      for(const e of state.ev.splice(0)){onEvent(e);netEv.push(e);botEmo(e)}
       if(mode==='host'){netT+=dt;if(netT>=1/30){netT=0;const m=snapshot();for(const g of guests)if(g.c.open)g.c.send(m)}}else netEv.length=0;
     }else if(mode==='guest'){
       netT+=dt;if(netT>=1/30){netT=0;const v=moveVec();if(conn&&conn.open&&me>=0)conn.send({k:'in',x:v.x,y:v.y})}
@@ -491,7 +556,7 @@ function frame(now){
   }
   for(const p of parts){p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.96;p.vy*=.96}
   parts=parts.filter(p=>p.t<p.l);if(shake>0)shake=Math.max(0,shake-dt*40);
-  draw(dt);
+  bgmTick();draw(dt);
   requestAnimationFrame(frame);
 }
 ui();requestAnimationFrame(frame);
