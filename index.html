@@ -58,6 +58,9 @@ hr{border:0;border-top:1px solid var(--edge);margin:2px 0;width:100%}
 .keys dd{margin:0}
 #size{width:180px;padding:0;letter-spacing:0;accent-color:var(--me)}
 #sizeOut{color:var(--ink);font-weight:700;min-width:3.5em}
+#snd{position:absolute;top:10px;right:10px;display:flex;gap:6px}
+#snd button{padding:6px 10px;font-size:12px;opacity:.85}
+#snd button[aria-pressed="false"]{color:var(--dim);text-decoration:line-through}
 #avPrev{width:44px;height:44px;border-radius:50%;border:2px solid var(--me);object-fit:cover}
 #lobby{min-height:1.5em;color:var(--gold);font-weight:500;line-height:1.5}
 #lobby b{font-family:var(--display);font-weight:400;font-size:30px;letter-spacing:.12em;color:var(--ink);user-select:text;-webkit-user-select:text}
@@ -162,6 +165,10 @@ hr{border:0;border-top:1px solid var(--edge);margin:2px 0;width:100%}
         <button class="go" id="setupGo">시작</button>
       </div>
     </div>
+  </div>
+  <div id="snd">
+    <button class="pick" id="btnBgm" aria-pressed="true">브금</button>
+    <button class="pick" id="btnSfx" aria-pressed="true">효과음</button>
   </div>
 </div>
 
@@ -443,16 +450,76 @@ function recordResult(win){
 }
 function showHome(){loginEl.hidden=!!user;menu.hidden=!user}
 
-/* ---------- 소리 ---------- */
-let ac=null;
-function tone(f,d,type,vol,slide){
+/* ---------- 소리: 효과음과 브금을 모두 그 자리에서 합성한다(음원 파일 없음) ---------- */
+let ac=null,sfxG=null,bgmG=null,noiseBuf=null,snd={bgm:true,sfx:true};
+try{const v=JSON.parse(localStorage.getItem('duel-sound'));if(v){snd.bgm=v.bgm!==false;snd.sfx=v.sfx!==false}}catch(e){}
+function applySnd(){
+  for(const[id,on]of[['btnBgm',snd.bgm],['btnSfx',snd.sfx]])document.getElementById(id).setAttribute('aria-pressed',on?'true':'false');
+  try{localStorage.setItem('duel-sound',JSON.stringify(snd))}catch(e){}
   if(!ac)return;
-  try{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;
+  sfxG.gain.value=snd.sfx?1:0;bgmG.gain.setTargetAtTime(snd.bgm?.55:0,ac.currentTime,.05);
+}
+function audioOn(){
+  if(!ac){
+    try{
+      ac=new (window.AudioContext||window.webkitAudioContext)();
+      sfxG=ac.createGain();sfxG.connect(ac.destination);bgmG=ac.createGain();bgmG.gain.value=0;bgmG.connect(ac.destination);
+      noiseBuf=ac.createBuffer(1,Math.floor(ac.sampleRate*.25),ac.sampleRate);
+      const d=noiseBuf.getChannelData(0);for(let k=0;k<d.length;k++)d[k]=Math.random()*2-1;
+      applySnd();
+    }catch(e){ac=null}
+  }
+  if(ac&&ac.state==='suspended')ac.resume().catch(()=>{});
+}
+function out(node,dest,pan){
+  if(pan&&ac.createStereoPanner){const p=ac.createStereoPanner();p.pan.value=pan;node.connect(p).connect(dest)}else node.connect(dest);
+}
+function tone(f,d,type,vol,slide,when,dest,pan){
+  if(!ac)return;
+  try{const o=ac.createOscillator(),g=ac.createGain(),t=when||ac.currentTime;
     o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t+d);
     g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);
-    o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}catch(e){}
+    o.connect(g);out(g,dest||sfxG,pan);o.start(t);o.stop(t+d)}catch(e){}
 }
-function audioOn(){if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}}
+function noise(d,vol,hp,when,dest){
+  if(!ac)return;
+  try{const n=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),t=when||ac.currentTime;
+    n.buffer=noiseBuf;f.type='highpass';f.frequency.value=hp;
+    g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);
+    n.connect(f).connect(g).connect(dest||sfxG);n.start(t);n.stop(t+d)}catch(e){}
+}
+const hz=n=>440*Math.pow(2,(n-69)/12);
+function jingle(notes,gap,type,vol){if(!ac)return;notes.forEach((n,k)=>tone(hz(n),gap*1.6,type,vol,0,ac.currentTime+k*gap))}
+/* 브금: 126BPM, 네 마디(C-Am-F-G) 반복. 멜로디가 좌우로 번갈아 튄다. 대전 중에는 드럼이 붙는다. */
+const B_STEP=60/126/4,B_CH=[[0,4,7],[9,12,16],[5,9,12],[7,11,14]],B_ARP=[0,1,2,1,0,2,1,2],B_MEL=[2,-1,1,-1,0,-1,1,2,-1,2,1,-1,0,1,-1,-1];
+let bStep=0,bNext=0;
+function bgmStep(k16,t){
+  const bar=Math.floor(k16/16)%4,c=B_CH[bar],k=k16%16,game=mode!=='menu';
+  if(k%2===0)tone(hz(36+c[0]+(k%8===6?12:0)),.2,'triangle',.2,0,t,bgmG);
+  if(game||k%2===0)tone(hz(60+c[B_ARP[k%8]]),.12,'square',.035,0,t,bgmG,k%4<2?-.7:.7);
+  const m=B_MEL[(k+(k16>=32?5:0))%16];
+  if(m>=0)tone(hz(72+c[m]+(k16>=32&&k===7?12:0)),.22,'sine',.1,0,t,bgmG,k%8<4?.5:-.5);
+  if(game){
+    if(k%4===0)tone(150,.13,'sine',.34,45,t,bgmG);
+    if(k%4===2)noise(.04,.07,7000,t,bgmG);
+    if(k===4||k===12)noise(.11,.1,1800,t,bgmG);
+  }else if(k%8===0)tone(120,.12,'sine',.18,50,t,bgmG);
+}
+function bgmTick(){
+  if(!ac||!snd.bgm||ac.state!=='running')return;
+  if(bNext<ac.currentTime)bNext=ac.currentTime+.06;
+  while(bNext<ac.currentTime+.18){bgmStep(bStep,bNext);bNext+=B_STEP;bStep=(bStep+1)%64}
+}
+let wasFrozen=false,wasECd=0;
+function cueTick(){
+  if(mode==='menu'){wasFrozen=false;wasECd=0;return}
+  const fr=state.freeze>0;
+  if(wasFrozen&&!fr){tone(hz(84),.3,'square',.07);tone(hz(91),.3,'triangle',.07)}
+  wasFrozen=fr;
+  const e=state.players[me].cdE;
+  if(wasECd>0&&e<=0&&!state.over)tone(hz(88),.1,'sine',.06,hz(93));
+  wasECd=e;
+}
 
 /* ---------- 이벤트 → 연출 ---------- */
 function burst(x,y,col,n,sp){for(let k=0;k<n;k++){const a=Math.random()*6.283,v=rand(.3,1)*sp;parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:rand(.25,.55),t:0,col})}}
@@ -460,8 +527,8 @@ function onEvent(e){
   const mine=e.i===me,col=mine?COL.me:COL.foe,[vx,vy]=e.x==null?[0,0]:toView(e.x,e.y);
   if(e.k==='fire'){burst(vx,vy,col,6,160);tone(mine?720:520,.09,'triangle',.07,mine?1300:900)}
   else if(e.k==='dash'){{const[x2,y2]=toView(e.x2,e.y2);trails.push({x:vx,y:vy,x2,y2,t:0,col})};tone(260,.14,'sine',.08,620)}
-  else if(e.k==='hit'){burst(vx,vy,col,18,340);floats.push({x:vx,y:vy-34,t:0,txt:'-'+CFG.qDmg,col});flash[e.i]=.18;shake=mine?9:5;tone(mine?150:210,.16,'square',.08,60)}
-  else if(e.k==='ko'){burst(vx,vy,col,60,520);shake=16;if(mode==='host'||mode==='guest')recordResult(!mine);tone(120,.5,'sawtooth',.09,40)}
+  else if(e.k==='hit'){burst(vx,vy,col,18,340);floats.push({x:vx,y:vy-34,t:0,txt:'-'+CFG.qDmg,col});flash[e.i]=.18;shake=mine?9:5;tone(mine?150:210,.16,'square',.08,60);noise(.08,.1,2500);if(!mine)tone(hz(96),.14,'sine',.07)}
+  else if(e.k==='ko'){burst(vx,vy,col,60,520);shake=16;if(mode==='host'||mode==='guest')recordResult(!mine);tone(120,.5,'sawtooth',.09,40);noise(.3,.12,400);if(mine)jingle([67,63,60,55],.16,'triangle',.1);else jingle([72,76,79,84],.11,'square',.07)}
 }
 
 /* ---------- 네트워크 (PeerJS, 방장이 판정) ---------- */
@@ -527,7 +594,7 @@ function onData(m){
 }
 
 /* ---------- 흐름 ---------- */
-function resetFx(){parts=[];floats=[];marks=[];trails=[];shake=0;flash=[0,0];rp=state.players.map(p=>({x:p.x,y:p.y}))}
+function resetFx(){tone(hz(72),.14,'square',.06);parts=[];floats=[];marks=[];trails=[];shake=0;flash=[0,0];rp=state.players.map(p=>({x:p.x,y:p.y}))}
 function restart(){state=newState();aiReset();resetFx();netEv=[]}
 function startGame(m){mode=m;menu.hidden=true;loginEl.hidden=true;foeNick='';PR=PR_BASE*sizeMul;avatars=[null,null];avatars[me]=myAvatarImg;restart();if(m==='guest')state.t=1e9}
 function toMenu(msg){closeNet();mode='menu';showHome();say(msg||'')}
@@ -645,6 +712,11 @@ document.getElementById('profileClose').addEventListener('click',()=>{profileEl.
 profileEl.addEventListener('mousedown',e=>{if(e.target===profileEl)profileEl.hidden=true});
 addEventListener('keydown',e=>{if(e.code==='Escape')profileEl.hidden=true});
 fbInit().catch(()=>{});
+document.getElementById('btnBgm').addEventListener('click',()=>{snd.bgm=!snd.bgm;applySnd()});
+document.getElementById('btnSfx').addEventListener('click',()=>{snd.sfx=!snd.sfx;applySnd()});
+applySnd();
+addEventListener('pointerdown',audioOn);addEventListener('keydown',audioOn);
+document.addEventListener('click',e=>{if(e.target.closest('button'))tone(hz(81),.05,'triangle',.05)});
 document.getElementById('btnHost').addEventListener('click',()=>openSetup('host'));
 document.getElementById('btnJoin').addEventListener('click',()=>openSetup('join'));
 document.getElementById('code').addEventListener('keydown',e=>{if(e.key==='Enter')openSetup('join')});
@@ -767,7 +839,7 @@ function draw(){
 const STEP=1/120;let last=performance.now(),acc=0;
 function frame(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;
-  wasdTick(dt);
+  wasdTick(dt);bgmTick();cueTick();
   if(mode==='ai'||mode==='host'){
     acc+=dt;
     while(acc>=STEP){if(mode==='ai')aiTick(state,STEP);step(state,STEP);acc-=STEP}
