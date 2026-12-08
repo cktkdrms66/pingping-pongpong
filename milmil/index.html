@@ -66,7 +66,7 @@ dt{color:var(--ink);font-weight:700}dd{margin:0}
       <hr>
       <dl>
         <dt>W A S D</dt><dd>이동</dd>
-        <dt>마우스 좌클릭</dt><dd>그 방향으로 밀치기 (쿨타임 0.5초). 닿는 범위가 미리 보인다.</dd>
+        <dt>마우스 좌클릭</dt><dd>그 방향으로 밀치기 (쿨타임 0.8초). 닿는 범위가 미리 보인다.</dd>
         <dt>30초마다</dt><dd>피버. 톱니가 빨라지고 계속 쌓인다.</dd>
       </dl>
     </div>
@@ -76,7 +76,7 @@ dt{color:var(--ink);font-weight:700}dd{margin:0}
 'use strict';
 /* ---------- 설정 ---------- */
 const W=800,H=544,HUD=54,PR=20,MAXP=8,STEP=1/120;
-const CFG={speed:290,shoveCd:.5,shoveRange:105,shoveArc:.95,knock:560,knockDecay:6,freeze:3,feverEvery:30,feverMul:1.25,balls:10,maxBalls:20};
+const CFG={speed:290,shoveCd:.8,shoveRange:90,shoveArc:.6,knock:560,knockDecay:6,freeze:3,feverEvery:30,feverMul:1.25,balls:14,maxBalls:20};
 const PCOL=['#4cc9ff','#ff8fab','#7dff9b','#ffd24a','#c58bff','#ff9f4a','#5ff2e0','#f1f3ff'];
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const COL={floor:css('--floor'),floor2:css('--floor-2'),edge:css('--edge'),ink:css('--ink'),dim:css('--dim'),gold:css('--gold'),danger:css('--danger')};
@@ -90,7 +90,7 @@ function newState(ros,nb){
     return{i,x:W/2+Math.cos(a)*R,y:H/2+Math.sin(a)*R,kx:0,ky:0,ix:0,iy:0,alive:true,cd:0,sh:0,face:a,bot:!!r.bot,
       think:0,bx:0,by:0,wa:Math.random()*6.283,sk:.05+Math.random()*.1,shT:1+Math.random()*2};
   });
-  const rs=[27,39,51,33,45],balls=[];
+  const rs=[24,35,46,30,41],balls=[];
   for(let k=0;k<nb;k++){
     const r=rs[k%rs.length],side=k%4,u=.15+.7*Math.random();let x,y;
     if(side===0){x=u*W;y=r+4}else if(side===1){x=W-r-4;y=u*H}else if(side===2){x=u*W;y=H-r-4}else{x=r+4;y=u*H}
